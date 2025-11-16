@@ -1,0 +1,234 @@
+name: sharding-repl-cache
+
+services:
+  # Redis для кеширования
+  redis-service:
+    image: redis:latest
+    container_name: redis-service
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-service-data:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - mongodb-network
+
+  configSrv:
+    image: dh-mirror.gitverse.ru/mongo:latest
+    container_name: configSrv
+    restart: always
+    ports:
+      - "27017:27017"
+    networks:
+      - mongodb-network
+    volumes:
+      - config-data:/data/db
+    command:
+      [
+        "--configsvr",
+        "--replSet",
+        "config_server",
+        "--bind_ip_all",
+        "--port",
+        "27017"
+      ]
+    healthcheck:
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
+      interval: 5s
+      start_period: 10s
+
+  rs1-1:
+    image: dh-mirror.gitverse.ru/mongo:latest
+    container_name: rs1-1
+    restart: always
+    ports:
+      - "27018:27018"
+    networks:
+      - mongodb-network
+    volumes:
+      - rs1-1-data:/data/db
+    command:
+      [
+        "--shardsvr",
+        "--replSet",
+        "shard1",
+        "--bind_ip_all",
+        "--port",
+        "27018"
+      ]
+    healthcheck:
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
+      interval: 5s
+      start_period: 10s
+
+  rs1-2:
+    image: dh-mirror.gitverse.ru/mongo:latest
+    container_name: rs1-2
+    restart: always
+    ports:
+      - "27028:27018"
+    networks:
+      - mongodb-network
+    volumes:
+      - rs1-2-data:/data/db
+    command:
+      [
+        "--shardsvr",
+        "--replSet",
+        "shard1",
+        "--bind_ip_all",
+        "--port",
+        "27018"
+      ]
+    healthcheck:
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
+      interval: 5s
+      start_period: 10s
+
+  rs1-3:
+    image: dh-mirror.gitverse.ru/mongo:latest
+    container_name: rs1-3
+    restart: always
+    ports:
+      - "27038:27018"
+    networks:
+      - mongodb-network
+    volumes:
+      - rs1-3-data:/data/db
+    command:
+      [
+        "--shardsvr",
+        "--replSet",
+        "shard1",
+        "--bind_ip_all",
+        "--port",
+        "27018"
+      ]
+    healthcheck:
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
+      interval: 5s
+      start_period: 10s
+
+  rs2-1:
+    image: dh-mirror.gitverse.ru/mongo:latest
+    container_name: rs2-1
+    restart: always
+    ports:
+      - "27019:27019"
+    networks:
+      - mongodb-network
+    volumes:
+      - rs2-1-data:/data/db
+    command:
+      [
+        "--shardsvr",
+        "--replSet",
+        "shard2",
+        "--bind_ip_all",
+        "--port",
+        "27019"
+      ]
+    healthcheck:
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
+      interval: 5s
+      start_period: 10s
+
+  rs2-2:
+    image: dh-mirror.gitverse.ru/mongo:latest
+    container_name: rs2-2
+    restart: always
+    ports:
+      - "27029:27019"
+    networks:
+      - mongodb-network
+    volumes:
+      - rs2-2-data:/data/db
+    command:
+      [
+        "--shardsvr",
+        "--replSet",
+        "shard2",
+        "--bind_ip_all",
+        "--port",
+        "27019"
+      ]
+    healthcheck:
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
+      interval: 5s
+      start_period: 10s
+
+  rs2-3:
+    image: dh-mirror.gitverse.ru/mongo:latest
+    container_name: rs2-3
+    restart: always
+    ports:
+      - "27039:27019"
+    networks:
+      - mongodb-network
+    volumes:
+      - rs2-3-data:/data/db
+    command:
+      [
+        "--shardsvr",
+        "--replSet",
+        "shard2",
+        "--bind_ip_all",
+        "--port",
+        "27019"
+      ]
+    healthcheck:
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
+      interval: 5s
+      start_period: 10s
+
+  mongos:
+    image: dh-mirror.gitverse.ru/mongo:latest
+    container_name: mongos
+    command: [
+      "mongos",
+      "--configdb",
+      "config_server/configSrv:27017",
+      "--bind_ip_all",
+      "--port",
+      "27020"
+    ]
+    ports:
+      - "27020:27020"
+    depends_on:
+      - configSrv
+      - rs1-1
+      - rs2-1
+    networks:
+      - mongodb-network
+
+  pymongo_api:
+    container_name: pymongo_api
+    build:
+      context: api_app
+      dockerfile: Dockerfile
+    depends_on:
+      - mongos
+      - redis-service
+    ports:
+      - "8080:8080"
+    environment:
+      MONGODB_URL: "mongodb://mongos:27020"
+      MONGODB_DATABASE_NAME: "somedb"
+      REDIS_URL: "redis://redis-service:6379"
+    networks:
+      - mongodb-network
+
+networks:
+  mongodb-network:
+    driver: bridge
+
+volumes:
+  config-data:
+  rs1-1-data:
+  rs1-2-data:
+  rs1-3-data:
+  rs2-1-data:
+  rs2-2-data:
+  rs2-3-data:
+  redis-service-data:
